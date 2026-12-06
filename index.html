@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2a24">
+<title>الحضور والانصراف</title>
+<style>
+  :root{
+    --bg:#f4f1ea; --card:#ffffff; --ink:#1f2a24; --muted:#6b7a70;
+    --line:#e2ded3; --ok:#1f6b46; --ok-soft:#e6f2ea; --warn:#8a3b2e; --warn-soft:#fbeae6;
+    --accent:#1f2a24;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;
+    font-size:16px; line-height:1.6; padding:14px 12px 40px;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:560px;margin:0 auto}
+  h1{font-size:22px;margin:6px 0 2px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+  .card h2{font-size:15px;margin:0 0 10px;color:var(--ink)}
+  .hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+  .err{color:var(--warn);background:var(--warn-soft);border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0 0}
+  .status{font-size:13px;margin:8px 0 0;color:var(--ok)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{
+    font:inherit;border-radius:11px;border:1px solid var(--line);background:#fff;color:var(--ink);
+    padding:12px 14px;cursor:pointer;flex:1 1 auto;min-height:46px;
+  }
+  button:disabled{opacity:.45;cursor:default}
+  button.primary{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
+  button.ghost{background:transparent;border-color:transparent;color:var(--muted);flex:0 0 auto;min-height:auto;padding:8px 10px;font-size:13px}
+  button.danger{color:var(--warn);border-color:#eccfc8}
+  label.field{display:block;margin:10px 0 0;font-size:14px;color:var(--muted)}
+  label.field input{display:block;width:100%;margin-top:6px;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:#fdfcf9;color:var(--ink)}
+  .facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
+  .fact{background:#faf8f3;border:1px solid var(--line);border-radius:11px;padding:9px 11px}
+  .fact .k{font-size:12px;color:var(--muted)}
+  .fact .v{font-size:16px;font-weight:600;margin-top:2px}
+  .fact.net{grid-column:1 / -1;background:var(--ok-soft);border-color:#cfe3d6}
+  .monthbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px}
+  .monthbar strong{font-size:16px}
+  ul.list{list-style:none;margin:8px 0 0;padding:0}
+  ul.list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+  ul.list li:first-child{border-top:none}
+  .li-main{font-size:14px}
+  .li-val{font-size:14px;font-weight:600;white-space:nowrap}
+  .empty{color:var(--muted);font-size:14px;margin:8px 0 0}
+  .formula{color:var(--muted);font-size:13px;margin:8px 0 0}
+  .backup{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .backup button{flex:1 1 0;font-size:14px;padding:10px}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>الحضور والانصراف</h1>
+  <p class="sub" id="headline">سجّل دخول وخروج الشغل، والمرتب بيتحسب لوحده من الساعات، والسلف بتتخصم من شهرها.</p>
+
+  <div class="card">
+    <h2>الشفت دلوقتي</h2>
+    <div class="row">
+      <button class="primary" id="btnIn">تسجيل دخول</button>
+      <button id="btnOut">تسجيل خروج</button>
+    </div>
+    <p class="hint" id="shiftState">مفيش شفت مفتوح</p>
+  </div>
+
+  <div class="card">
+    <h2>إعداد حساب المرتب</h2>
+    <p class="hint">المعادلة: إجمالي ساعات الشهر × الرقم الأساسي ÷ المقسوم عليه. اضبطهم مرة واحدة على حسب حسابك.</p>
+    <label class="field">الرقم الأساسي<input type="number" inputmode="decimal" min="0" step="any" id="rate" placeholder="مثال: 950"></label>
+    <label class="field">المقسوم عليه<input type="number" inputmode="decimal" min="0" step="any" id="divisor" placeholder="26"></label>
+    <div class="row" style="margin-top:10px">
+      <button id="btnSettings">حفظ الإعدادات</button>
+    </div>
+    <p class="status" id="settingsMsg"></p>
+  </div>
+
+  <div class="card">
+    <div class="monthbar">
+      <button class="ghost" id="prevMonth">الشهر اللي قبله</button>
+      <strong id="monthName">—</strong>
+      <button class="ghost" id="nextMonth">الشهر اللي بعده</button>
+    </div>
+    <div class="facts">
+      <div class="fact"><div class="k">عدد الشفتات</div><div class="v" id="fCount">0</div></div>
+      <div class="fact"><div class="k">إجمالي الساعات</div><div class="v" id="fHours">0 س 00 د</div></div>
+      <div class="fact"><div class="k">المرتب قبل السلف</div><div class="v" id="fGross">—</div></div>
+      <div class="fact"><div class="k">إجمالي السلف</div><div class="v" id="fLoans">0 ج</div></div>
+      <div class="fact net"><div class="k">صافي المرتب</div><div class="v" id="fNet">—</div></div>
+    </div>
+    <p class="formula" id="formula"></p>
+  </div>
+
+  <div class="card">
+    <h2>الشفتات</h2>
+    <ul class="list" id="shiftList"></ul>
+    <p class="empty" id="shiftEmpty">مفيش شفتات في الشهر ده.</p>
+  </div>
+
+  <div class="card">
+    <h2>نسيت تسجل؟ ضيف شفت بإيدك</h2>
+    <label class="field">دخول<input type="datetime-local" id="mStart"></label>
+    <label class="field">خروج<input type="datetime-local" id="mEnd"></label>
+    <div class="row" style="margin-top:10px">
+      <button id="btnAddShift">إضافة الشفت</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>السلف</h2>
+    <ul class="list" id="loanList"></ul>
+    <p class="empty" id="loanEmpty">مفيش سلف في الشهر ده.</p>
+    <label class="field">تاريخ السلفة<input type="date" id="lDate"></label>
+    <label class="field">المبلغ (جنيه)<input type="number" inputmode="decimal" min="0" step="any" id="lAmt" placeholder="مثال: 500"></label>
+    <label class="field">ملاحظة<input type="text" id="lNote" placeholder="اختياري"></label>
+    <div class="row" style="margin-top:10px">
+      <button id="btnAddLoan">إضافة السلفة</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>نسخة احتياطية من بياناتك</h2>
+    <p class="hint">البيانات محفوظة على الموبايل ده بس. نزّل نسخة كل فترة، أو ارجعها على موبايل تاني.</p>
+    <div class="backup">
+      <button id="btnExport">تنزيل نسخة</button>
+      <button id="btnImport">استرجاع نسخة</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json" style="display:none">
+    <p class="status" id="backupMsg"></p>
+  </div>
+
+  <p class="err" id="err" hidden></p>
+  <footer>بياناتك محفوظة على الجهاز ده بس، ومفيش مزامنة بين الأجهزة.</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var KEY = "attendance.shop.v1";
+  var MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+
+  function pad(n){ return String(n).padStart(2,"0"); }
+  function toLocal(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes()); }
+  function today(){ return toLocal(new Date()).slice(0,10); }
+  function monthOf(s){ return s.slice(0,7); }
+  function hoursOf(s){ if(!s.end) return 0; var h = (new Date(s.end).getTime() - new Date(s.start).getTime())/36e5; return h > 0 ? h : 0; }
+  function fmtH(h){ var m = Math.round(h*60); return Math.floor(m/60)+" س "+pad(m%60)+" د"; }
+  function money(n){ return (Math.round(n*100)/100).toLocaleString("en-US")+" ج"; }
+  function timeOf(s){ return s.slice(11,16); }
+  function monthName(k){ return MONTHS[Number(k.slice(5,7))-1]+" "+k.slice(0,4); }
+  function shiftMonth(k,d){ var dt = new Date(Number(k.slice(0,4)), Number(k.slice(5,7))-1+d, 1); return dt.getFullYear()+"-"+pad(dt.getMonth()+1); }
+  function uid(){ return Math.random().toString(36).slice(2,10); }
+
+  var data = { shifts:[], loans:[] };
+  var month = monthOf(toLocal(new Date()));
+  var pendingDelete = null;
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(raw){
+        var p = JSON.parse(raw);
+        if(p && typeof p === "object"){
+          data.shifts = Array.isArray(p.shifts) ? p.shifts : [];
+          data.loans  = Array.isArray(p.loans)  ? p.loans  : [];
+          if(p.settings && Number(p.settings.rate) > 0) data.settings = { rate:Number(p.settings.rate), divisor:Number(p.settings.divisor)||26 };
+        }
+      }
+    }catch(e){ /* corrupt or blocked storage: start empty */ }
+  }
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(data)); }
+    catch(e){ showErr("مش قادر أحفظ على المتصفح ده. متأكد إنك مش في وضع تصفح خاص؟"); }
+  }
+  function showErr(msg){ var el = document.getElementById("err"); el.textContent = msg; el.hidden = false; }
+  function clearErr(){ var el = document.getElementById("err"); el.hidden = true; el.textContent = ""; }
+
+  var $ = function(id){ return document.getElementById(id); };
+
+  function render(){
+    var rate = data.settings ? Number(data.settings.rate) : 0;
+    var divisor = data.settings ? Number(data.settings.divisor) : 26;
+    var open = data.shifts.filter(function(s){ return !s.end; })[0];
+
+    $("headline").textContent = open
+      ? "انت مسجل دخول من " + timeOf(open.start) + "."
+      : "سجّل دخول وخروج الشغل، والمرتب بيتحسب لوحده من الساعات، والسلف بتتخصم من شهرها.";
+    $("shiftState").textContent = open ? "شغال من " + timeOf(open.start) + " — " + open.start.slice(0,10) : "مفيش شفت مفتوح";
+    $("btnIn").disabled = !!open;
+    $("btnOut").disabled = !open;
+
+    $("rate").value = rate > 0 ? String(rate) : "";
+    $("divisor").value = data.settings ? String(divisor) : "";
+
+    var shifts = data.shifts.filter(function(s){ return monthOf(s.start) === month; })
+      .sort(function(a,b){ return b.start.localeCompare(a.start); });
+    var loans = data.loans.filter(function(l){ return monthOf(l.date) === month; })
+      .sort(function(a,b){ return b.date.localeCompare(a.date); });
+
+    var totalH = shifts.reduce(function(t,s){ return t + hoursOf(s); }, 0);
+    var gross = rate > 0 ? totalH * rate / divisor : 0;
+    var loanSum = loans.reduce(function(t,l){ return t + Number(l.amount||0); }, 0);
+    var net = gross - loanSum;
+    var settingsSet = rate > 0;
+
+    $("monthName").textContent = monthName(month);
+    $("fCount").textContent = String(shifts.filter(function(s){ return !!s.end; }).length);
+    $("fHours").textContent = fmtH(totalH);
+    $("fGross").textContent = settingsSet ? money(gross) : "—";
+    $("fLoans").textContent = loanSum ? "- " + money(loanSum) : "0 ج";
+    $("fNet").textContent = settingsSet ? money(net) : "—";
+    $("formula").textContent = settingsSet
+      ? "المعادلة: " + (Math.round(totalH*100)/100) + " ساعة × " + rate + " ÷ " + divisor
+      : "لازم تضبط الإعدادات فوق الأول عشان المرتب يتحسب.";
+
+    var sl = $("shiftList"); sl.innerHTML = "";
+    shifts.forEach(function(s){
+      var li = document.createElement("li");
+      var main = document.createElement("span"); main.className = "li-main";
+      main.textContent = s.start.slice(0,10) + "  " + timeOf(s.start) + " ← " + (s.end ? timeOf(s.end) : "شغال");
+      var val = document.createElement("span"); val.className = "li-val";
+      val.textContent = s.end ? fmtH(hoursOf(s)) : "لسه مخرجتش";
+      var del = document.createElement("button"); del.className = "ghost danger";
+      del.textContent = pendingDelete === s.id ? "اضغط تاني" : "حذف";
+      del.onclick = function(){
+        if(pendingDelete !== s.id){ pendingDelete = s.id; render(); return; }
+        pendingDelete = null;
+        data.shifts = data.shifts.filter(function(x){ return x.id !== s.id; });
+        save(); render();
+      };
+      li.appendChild(main); li.appendChild(val); li.appendChild(del);
+      sl.appendChild(li);
+    });
+    $("shiftEmpty").hidden = shifts.length > 0;
+
+    var ll = $("loanList"); ll.innerHTML = "";
+    loans.forEach(function(l){
+      var li = document.createElement("li");
+      var main = document.createElement("span"); main.className = "li-main";
+      main.textContent = l.date + (l.note ? " — " + l.note : "");
+      var val = document.createElement("span"); val.className = "li-val"; val.textContent = money(Number(l.amount||0));
+      var del = document.createElement("button"); del.className = "ghost danger";
+      del.textContent = pendingDelete === l.id ? "اضغط تاني" : "حذف";
+      del.onclick = function(){
+        if(pendingDelete !== l.id){ pendingDelete = l.id; render(); return; }
+        pendingDelete = null;
+        data.loans = data.loans.filter(function(x){ return x.id !== l.id; });
+        save(); render();
+      };
+      li.appendChild(main); li.appendChild(val); li.appendChild(del);
+      ll.appendChild(li);
+    });
+    $("loanEmpty").hidden = loans.length > 0;
+  }
+
+  $("btnIn").onclick = function(){
+    clearErr();
+    var open = data.shifts.filter(function(s){ return !s.end; })[0];
+    if(open) return;
+    data.shifts.push({ id: uid(), start: toLocal(new Date()), end: null });
+    save(); render();
+  };
+  $("btnOut").onclick = function(){
+    clearErr();
+    var open = data.shifts.filter(function(s){ return !s.end; })[0];
+    if(!open) return;
+    data.shifts = data.shifts.map(function(s){ return s.end ? s : { id:s.id, start:s.start, end: toLocal(new Date()) }; });
+    save(); render();
+  };
+  $("btnSettings").onclick = function(){
+    clearErr();
+    var r = Number($("rate").value), d = Number($("divisor").value);
+    if(!(r > 0) || !(d > 0)){ $("settingsMsg").textContent = "اكتب رقمين أكبر من صفر."; return; }
+    data.settings = { rate:r, divisor:d };
+    save(); $("settingsMsg").textContent = "اتحفظت الإعدادات."; render();
+    $("settingsMsg").textContent = "اتحفظت الإعدادات.";
+  };
+  $("btnAddShift").onclick = function(){
+    clearErr();
+    var s = $("mStart").value, e = $("mEnd").value;
+    if(!s || !e || e <= s){ showErr("اكتب وقت الدخول والخروج، والخروج لازم يكون بعد الدخول."); return; }
+    data.shifts.push({ id: uid(), start: s, end: e });
+    $("mStart").value = ""; $("mEnd").value = "";
+    save(); month = monthOf(s); render();
+  };
+  $("btnAddLoan").onclick = function(){
+    clearErr();
+    var d = $("lDate").value, a = Number($("lAmt").value);
+    if(!d || !(a > 0)){ showErr("اكتب تاريخ السلفة ومبلغ أكبر من صفر."); return; }
+    data.loans.push({ id: uid(), date:d, amount:a, note: $("lNote").value.trim() });
+    $("lAmt").value = ""; $("lNote").value = "";
+    save(); month = monthOf(d); render();
+  };
+  $("prevMonth").onclick = function(){ month = shiftMonth(month,-1); pendingDelete = null; render(); };
+  $("nextMonth").onclick = function(){ month = shiftMonth(month,1); pendingDelete = null; render(); };
+
+  $("btnExport").onclick = function(){
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type:"application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "attendance-backup-" + today() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+    $("backupMsg").textContent = "اتنزلت النسخة على جهازك.";
+  };
+  $("btnImport").onclick = function(){ $("importFile").click(); };
+  $("importFile").onchange = function(ev){
+    var f = ev.target.files && ev.target.files[0];
+    if(!f) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try{
+        var p = JSON.parse(String(reader.result));
+        if(!p || !Array.isArray(p.shifts)) throw new Error("bad");
+        data.shifts = p.shifts;
+        data.loans = Array.isArray(p.loans) ? p.loans : [];
+        if(p.settings && Number(p.settings.rate) > 0) data.settings = { rate:Number(p.settings.rate), divisor:Number(p.settings.divisor)||26 };
+        save(); render();
+        $("backupMsg").textContent = "اترجعت البيانات.";
+      }catch(e){ showErr("الملف ده مش نسخة صالحة."); }
+    };
+    reader.readAsText(f);
+    ev.target.value = "";
+  };
+
+  $("lDate").value = today();
+  load();
+  render();
+})();
+</script>
+</body>
+</html>
