@@ -396,13 +396,32 @@
     el.className = text ? (isErr ? "err" : "status") : "status";
   }
 
+  function normDate(v){
+    var s = String(v || "");
+    if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var d = new Date(v);
+    if(isNaN(d.getTime())) return s.slice(0,10);
+    return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+  }
+  function normTime(v){
+    var s = String(v || "");
+    var m1 = s.match(/^(\d{1,2}):(\d{2})/);
+    if(m1) return pad(Number(m1[1]))+":"+m1[2];
+    var m2 = s.match(/(\d{2}):(\d{2}):(\d{2})/);
+    if(m2) return m2[1]+":"+m2[2];
+    return "";
+  }
+  function normEntry(x){
+    return { date: normDate(x.date), time: normTime(x.time), shift: Number(x.shift)||1, name: x.name||"", amount: Number(x.amount)||0, method: x.method||"cash", cat: x.cat||"", note: x.note||"" };
+  }
+
   function loadData(){
     status("بيجيب البيانات...");
     fetch(API + "?t=" + Date.now())
       .then(function(r){ return r.json(); })
       .then(function(j){
         if(!j || !j.ok) throw new Error("bad");
-        entries = Array.isArray(j.entries) ? j.entries : [];
+        entries = (Array.isArray(j.entries) ? j.entries : []).map(normEntry);
         loaded = true;
         status("آخر تحديث: " + new Date().toLocaleTimeString("ar-EG", {hour:"2-digit", minute:"2-digit"}));
         renderAcc();
