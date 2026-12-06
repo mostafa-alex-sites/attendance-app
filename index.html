@@ -379,13 +379,29 @@
   var entries = [];
   var month = todayStr().slice(0,7);
   var loaded = false;
+  var openingsMap = {};
 
   function openings(){
     try { return JSON.parse(localStorage.getItem(OPEN_KEY) || "{}"); } catch(e){ return {}; }
   }
+  function postJson(payload){
+    return fetch(API, {
+      method: "POST",
+      headers: {"Content-Type": "text/plain;charset=utf-8"},
+      body: JSON.stringify(payload)
+    });
+  }
   function setOpening(date, n, v){
-    var o = openings(); o[date+"#"+n] = Number(v)||0;
+    var val = Number(v)||0;
+    var o = openings(); o[date+"#"+n] = val;
     try { localStorage.setItem(OPEN_KEY, JSON.stringify(o)); } catch(e){}
+    openingsMap[date+"#"+n] = val;
+    if(!(val > 0)){ status("العهدة اتحفظت على الجهاز (الصفر مش بيتبعت للشيت)."); return; }
+    status("بيحفظ العهدة في الشيت...");
+    postJson({name:"عهدة افتتاحية", amount: val, date: date, time:"00:00", shift: n, method:"opening", cat:"عهدة", note:""})
+      .then(function(r){ return r.text(); })
+      .then(function(txt){ var ok = txt.indexOf("\"ok\":true") >= 0; status(ok ? "اتحفظت العهدة في الشيت." : "مقدرتش أحفظ العهدة في الشيت.", !ok); })
+      .catch(function(){ status("مقدرتش أحفظ العهدة في الشيت. اتأكد من النت.", true); });
   }
   function monthName(k){ return MONTHS[Number(k.slice(5,7))-1]+" "+k.slice(0,4); }
   function shiftMonth(k,d){ var dt=new Date(Number(k.slice(0,4)), Number(k.slice(5,7))-1+d, 1); return dt.getFullYear()+"-"+pad(dt.getMonth()+1); }
@@ -422,6 +438,16 @@
       .then(function(j){
         if(!j || !j.ok) throw new Error("bad");
         entries = (Array.isArray(j.entries) ? j.entries : []).map(normEntry);
+        openingsMap = {};
+        var rows = [];
+        entries.forEach(function(x){
+          if(x.method === "opening"){
+            openingsMap[x.date + "#" + Number(x.shift)] = Number(x.amount) || 0;
+          } else {
+            rows.push(x);
+          }
+        });
+        entries = rows;
         loaded = true;
         status("آخر تحديث: " + new Date().toLocaleTimeString("ar-EG", {hour:"2-digit", minute:"2-digit"}));
         renderAcc();
@@ -436,8 +462,9 @@
       var a = Number(x.amount) || 0;
       if(x.method === "cash") t.cashOut += a; else t.other += a;
     });
-    var o = openings();
-    t.opening = Number(o[date+"#"+n]) || 0;
+    var k = date + "#" + n;
+    var local = openings();
+    t.opening = (k in openingsMap) ? openingsMap[k] : (Number(local[k]) || 0);
     t.remaining = t.opening - t.cashOut;
     return t;
   }
