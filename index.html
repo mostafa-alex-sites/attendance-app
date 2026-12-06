@@ -126,6 +126,33 @@
   </div>
 
   <div class="card">
+    <h2>حسابات الشفتات (للمالك)</h2>
+    <p class="hint">المصاريف اللي الموظفين بيسجلوها من تطبيقهم بتوصل هنا على طول. اكتب العهدة الافتتاحية لكل شفت مرة واحدة، والنقدية المتبقية بتتحسب لوحدها.</p>
+    <div class="monthbar" style="margin-top:10px">
+      <button class="ghost" id="accPrev">الشهر اللي قبله</button>
+      <strong id="accMonth">—</strong>
+      <button class="ghost" id="accNext">الشهر اللي بعده</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="accRefresh">تحديث من الشيت</button>
+    </div>
+    <p class="status" id="accStatus"></p>
+    <div id="accShifts"></div>
+    <div class="facts" id="accFacts">
+      <div class="fact"><div class="k">إجمالي المصاريف</div><div class="v" id="accExp">0 ج</div></div>
+      <div class="fact"><div class="k">عدد الحركات</div><div class="v" id="accCount">0</div></div>
+      <div class="fact net"><div class="k">النقدية المتبقية في الشفتات</div><div class="v" id="accCash">0 ج</div></div>
+      <div class="fact"><div class="k">فيزا / إنستاباي / فودافون</div><div class="v" id="accOther">0 ج</div></div>
+    </div>
+    <h2 style="margin-top:14px">المصاريف حسب البند</h2>
+    <ul class="list" id="accCats"></ul>
+    <p class="empty" id="accCatsEmpty">مفيش مصاريف في الشهر ده.</p>
+    <h2 style="margin-top:14px">مين صرف إيه</h2>
+    <ul class="list" id="accEntries"></ul>
+    <p class="empty" id="accEntriesEmpty">مفيش حركات في الشهر ده.</p>
+  </div>
+
+  <div class="card">
     <h2>نسخة احتياطية من بياناتك</h2>
     <p class="hint">البيانات محفوظة على الموبايل ده بس. نزّل نسخة كل فترة، أو ارجعها على موبايل تاني.</p>
     <div class="backup">
@@ -333,6 +360,162 @@
   $("lDate").value = today();
   load();
   render();
+})();
+</script>
+<script>
+/* حسابات الشفتات: تقرأ مصاريف الموظفين من جوجل شيت عن طريق Apps Script */
+(function(){
+  "use strict";
+  var API = "https://script.google.com/macros/s/AKfycbxBhXNwxAo20yGg-IgHeu4eYYfkYOadraAHhif19P9FSo-pfozKjCP4DeZ1ApL92HH4BA/exec";
+  var OPEN_KEY = "attendance.openings.v1";
+  var MONTHS = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+  var METHODS = {cash:"كاش", visa:"فيزا", instapay:"إنستاباي", vodafone:"فودافون كاش"};
+  var $ = function(id){ return document.getElementById(id); };
+  function pad(n){ return String(n).padStart(2,"0"); }
+  function money(n){ return (Math.round(n*100)/100).toLocaleString("en-US")+" ج"; }
+  function todayStr(){ var d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function shiftLabel(n){ return n===1?"الشفت الأول":n===2?"الشفت التاني":"الشفت التالت"; }
+
+  var entries = [];
+  var month = todayStr().slice(0,7);
+  var loaded = false;
+
+  function openings(){
+    try { return JSON.parse(localStorage.getItem(OPEN_KEY) || "{}"); } catch(e){ return {}; }
+  }
+  function setOpening(date, n, v){
+    var o = openings(); o[date+"#"+n] = Number(v)||0;
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify(o)); } catch(e){}
+  }
+  function monthName(k){ return MONTHS[Number(k.slice(5,7))-1]+" "+k.slice(0,4); }
+  function shiftMonth(k,d){ var dt=new Date(Number(k.slice(0,4)), Number(k.slice(5,7))-1+d, 1); return dt.getFullYear()+"-"+pad(dt.getMonth()+1); }
+
+  function status(text, isErr){
+    var el = $("accStatus");
+    el.textContent = text || "";
+    el.className = text ? (isErr ? "err" : "status") : "status";
+  }
+
+  function loadData(){
+    status("بيجيب البيانات...");
+    fetch(API + "?t=" + Date.now())
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(!j || !j.ok) throw new Error("bad");
+        entries = Array.isArray(j.entries) ? j.entries : [];
+        loaded = true;
+        status("آخر تحديث: " + new Date().toLocaleTimeString("ar-EG", {hour:"2-digit", minute:"2-digit"}));
+        renderAcc();
+      })
+      .catch(function(){ status("مش قادر يجيب البيانات من الشيت. اتأكد من النت وجرب تحديث تاني.", true); });
+  }
+
+  function totalsFor(date, n){
+    var rows = entries.filter(function(x){ return x.date === date && Number(x.shift) === n; });
+    var t = {cashIn:0, cashOut:0, other:0, count:rows.length};
+    rows.forEach(function(x){
+      var a = Number(x.amount) || 0;
+      if(x.method === "cash") t.cashOut += a; else t.other += a;
+    });
+    var o = openings();
+    t.opening = Number(o[date+"#"+n]) || 0;
+    t.remaining = t.opening - t.cashOut;
+    return t;
+  }
+
+  function renderAcc(){
+    $("accMonth").textContent = monthName(month);
+
+    var today = todayStr();
+    var box = $("accShifts");
+    box.innerHTML = "";
+    [1,2,3].forEach(function(n){
+      var t = totalsFor(today, n);
+      var card = document.createElement("div");
+      card.className = "shiftcard";
+      card.style.cssText = "border:1px solid var(--line);border-radius:12px;padding:11px;margin:10px 0;background:#faf8f3";
+      var h = document.createElement("h3");
+      h.style.cssText = "margin:0 0 8px;font-size:15px";
+      h.textContent = shiftLabel(n) + " — " + today;
+      card.appendChild(h);
+
+      var row = document.createElement("div");
+      row.className = "row";
+      row.style.cssText = "align-items:center;gap:8px";
+      var lab = document.createElement("span");
+      lab.style.cssText = "font-size:13px;color:var(--muted);flex:0 0 auto";
+      lab.textContent = "عهدة افتتاحية";
+      var inp = document.createElement("input");
+      inp.type = "number"; inp.inputMode = "decimal"; inp.min = "0"; inp.step = "any";
+      inp.value = t.opening ? String(t.opening) : "";
+      inp.style.cssText = "flex:1 1 90px;padding:9px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff";
+      inp.onchange = function(){ setOpening(today, n, inp.value); renderAcc(); };
+      row.appendChild(lab); row.appendChild(inp);
+      card.appendChild(row);
+
+      var facts = document.createElement("div");
+      facts.className = "facts";
+      [["مصاريف كاش", money(t.cashOut)], ["مصاريف غير كاش", money(t.other)], ["النقدية المتبقية", money(t.remaining)], ["عدد الحركات", String(t.count)]]
+        .forEach(function(p){
+          var f = document.createElement("div"); f.className = "fact";
+          var k = document.createElement("div"); k.className = "k"; k.textContent = p[0];
+          var v = document.createElement("div"); v.className = "v"; v.textContent = p[1];
+          f.appendChild(k); f.appendChild(v); facts.appendChild(f);
+        });
+      card.appendChild(facts);
+      box.appendChild(card);
+    });
+
+    var mRows = entries.filter(function(x){ return String(x.date).slice(0,7) === month; });
+    var exp = 0, other = 0, byCat = {}, cashRemaining = 0, cashSum = 0;
+    mRows.forEach(function(x){
+      var a = Number(x.amount) || 0;
+      exp += a;
+      if(x.method !== "cash") other += a;
+      byCat[x.cat || "أخرى"] = (byCat[x.cat || "أخرى"] || 0) + a;
+    });
+    var days = {};
+    mRows.forEach(function(x){ days[x.date + "#" + x.shift] = true; });
+    Object.keys(days).forEach(function(k){
+      var p = k.split("#");
+      var t = totalsFor(p[0], Number(p[1]));
+      cashRemaining += t.remaining;
+    });
+    $("accExp").textContent = money(exp);
+    $("accCount").textContent = String(mRows.length);
+    $("accCash").textContent = money(cashRemaining);
+    $("accOther").textContent = money(other);
+
+    var cl = $("accCats");
+    cl.innerHTML = "";
+    var cats = Object.keys(byCat).sort(function(a,b){ return byCat[b]-byCat[a]; });
+    cats.forEach(function(c){
+      var li = document.createElement("li");
+      var s = document.createElement("span"); s.className = "li-main"; s.textContent = c;
+      var v = document.createElement("span"); v.className = "li-val"; v.textContent = money(byCat[c]);
+      li.appendChild(s); li.appendChild(v); cl.appendChild(li);
+    });
+    $("accCatsEmpty").classList.toggle("hidden", cats.length > 0);
+
+    var el = $("accEntries");
+    el.innerHTML = "";
+    mRows.slice().sort(function(a,b){ return (b.date + b.time).localeCompare(a.date + a.time); }).forEach(function(x){
+      var li = document.createElement("li");
+      var s = document.createElement("span"); s.className = "li-main";
+      s.innerHTML = (x.name || "—") + " · " + (x.cat || "مصروف") +
+        '<div class="li-sub">' + x.date + " " + (x.time || "") + " · " + shiftLabel(Number(x.shift)) + " · " + (METHODS[x.method] || x.method) + (x.note ? " · " + x.note : "") + "</div>";
+      var v = document.createElement("span"); v.className = "li-val"; v.textContent = "- " + money(Number(x.amount));
+      li.appendChild(s); li.appendChild(v); el.appendChild(li);
+    });
+    $("accEntriesEmpty").classList.toggle("hidden", mRows.length > 0);
+  }
+
+  $("accPrev").onclick = function(){ month = shiftMonth(month,-1); renderAcc(); };
+  $("accNext").onclick = function(){ month = shiftMonth(month,1); renderAcc(); };
+  $("accRefresh").onclick = function(){ loadData(); };
+
+  renderAcc();
+  loadData();
 })();
 </script>
 </body>
